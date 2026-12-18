@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        body {
+            font-family: sans-serif;
+            width: 280px;
+            padding: 16px;
+            margin: 0;
+        }
+        h2 {
+            font-size: 14px;
+            margin: 0 0 4px 0;
+            color: #1a1a1b;
+        }
+        p {
+            font-size: 12px;
+            color: #666;
+            margin: 0 0 16px 0;
+        }
+        .slider-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        input[type="range"] {
+            flex: 1;
+        }
+        #threshold-value {
+            font-size: 14px;
+            font-weight: bold;
+            min-width: 40px;
+            text-align: right;
+        }
+        .legend {
+            margin-top: 16px;
+            font-size: 11px;
+            color: #666;
+        }
+        .legend-row {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-bottom: 4px;
+        }
+        .dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+    </style>
+</head>
+<body>
+    <h2>Risk threshold</h2>
+    <p>Posts above this threshold will be flagged as high risk.</p>
+
+    <div class="slider-row">
+        <span style="font-size:11px;color:#666">0%</span>
+        <input type="range" id="threshold-slider" min="0" max="100" step="1" value="40">
+        <span style="font-size:11px;color:#666">100%</span>
+        <span id="threshold-value">40%</span>
+    </div>
+
+    <div class="legend">
+        <div class="legend-row">
+            <div class="dot" style="background:#2ecc71"></div>
+            <span>Low risk (below threshold)</span>
+        </div>
+        <div class="legend-row">
+            <div class="dot" style="background:#e74c3c"></div>
+            <span>High risk (above threshold)</span>
+        </div>
+    </div>
+
+    <script src="popup.js"></script>
+</body>
+</html>

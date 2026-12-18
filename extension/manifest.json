@@ -1,0 +1,23 @@
+{
+   "manifest_version": 3,
+   "name": "Reddit ModQueue Trust Score",
+   "version": "1.0.0",
+   "action": {
+     "default_popup": "popup.html",
+     "default_title": "Settings"
+   },
+   "background": {
+     "service_worker": "background.js"
+   },
+   "content_scripts": [
+        {
+            "matches": ["*://*.reddit.com/*",
+                        "http://localhost/*",
+                        "http://127.0.0.1/*"
+            ],
+            "js": ["content.js"]
+        }
+   ],
+   "permissions": ["storage", "activeTab"],
+   "host_permissions": ["*://*.reddit.com/*", "http://127.0.0.1:8000/*", "http://localhost:8000/*"]
+}
