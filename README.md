@@ -1,7 +1,7 @@
-# Reddit ModQueue Trust Score
+# ModQueue Risk Score
 
 ## About
-This repository contains the source code of an academic proof-of-concept developed for a university thesis. The goal is to support Reddit moderators by displaying a Trust Score (removal risk percentage) next to each post in the Mod Queue, computed by a local ML model.
+This repository contains the source code of an academic proof-of-concept developed for a university thesis. The goal is to support Reddit moderators by displaying a Risk Score (removal risk percentage) next to each post in the Mod Queue, computed by a local ML model.
 
 The system is a **decision-support tool**: it never approves or removes posts on its own, the moderator always makes the final call.
 
