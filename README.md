@@ -1,109 +1,86 @@
 # Reddit ModQueue Trust Score
 
------
-
 ## About
-This repository contains the source code for an academic proof-of-concept 
-developed for a University thesis. The goal is to assist Reddit moderators 
-by displaying a real-time Trust Score (removal risk percentage) next to each 
-post opened from the Mod Queue, using a local ML model.
+This repository contains the source code of an academic proof-of-concept developed for a university thesis. The goal is to support Reddit moderators by displaying a Trust Score (removal risk percentage) next to each post in the Mod Queue, computed by a local ML model.
+
+The system is a **decision-support tool**: it never approves or removes posts on its own, the moderator always makes the final call.
 
 ## Repository Structure
 ```
-├── extension/ -- Chrome Extension
-├── server/ -- Local FastAPI server + exported model
-└── ml_pipeline/ -- Jupyter notebook (EDA, training, evaluation)
+├── extension/    -- Chrome extension
+├── server/       -- Local FastAPI server
+└── ml_pipeline/  -- Jupyter notebook (EDA, training, evaluation)
 ```
 
 ## Architecture
-The project is divided into 3 components:
+The project has three components:
 
-1. **ML Model**: A binary classifier trained offline on a historical 
-   moderation dataset. Exported as `model.pkl` and loaded by the server.
+1. **ML model**: a binary classifier trained offline on a historical moderation dataset, exported as `model.pkl` and loaded by the server.
 
-2. **Local Server**: A FastAPI server that loads the frozen model and 
-   exposes a `/predict` endpoint. Receives post data from the extension 
-   and returns a risk score.
+2. **Local server**: a FastAPI server that loads the model and exposes a `/predict` endpoint. It receives post data from the extension and returns a risk score.
 
-3. **Chrome Extension**: A content script that activates only on `/mod/queue` 
-   pages. When the mod queue loads, it automatically reads all visible posts 
-   and sends them to the local server asynchronously. Caching is used. For each post it displays:
-   - A colored stripe on the left side of each row in the queue list
-   - A Risk badge (e.g. Risk: 67%) inside the post when opened in the panel
+3. **Chrome extension**: a content script that activates only on `/mod/queue` pages. When the queue loads, it reads all visible posts and sends them asynchronously to the local server. Results are cached using content hashing (one hash for the post list, one for the side panel). For each post it displays:
+   - a colored stripe on the left side of each row in the queue list
+   - a risk badge (e.g. `Risk: 67%`) inside the post when opened in the side panel
 
-Also includes a sensitivity slider in the popup to adjust the risk threshold: 
-the minimum score above which a badge turns yellow. For example, with 
-the slider at 60%, a post scored 55% shows green; move it to 40% and 
-the same post turns yellow. The red threshold is fixed at 70% regardless 
-of the slider.
+The popup includes a sensitivity slider that sets the threshold above which a badge turns red. For example, with the slider at 60%, a post scored 55% is shown in green; moving the slider to 40% turns the same post red.
 
-> **Note:** The slider only changes badge colors, not the risk score %.
+> **Note:** the slider only changes badge colors, not the risk score.
+
+> **Note:** The focus of the project for the university thesis is the ML pipeline and the server.
 
 ## ML Pipeline
-The dataset consists of historical moderation data from a single subreddit, 
-heavily imbalanced (~81% approved, ~19% removed).
+The dataset contains historical moderation data from a single subreddit and is heavily imbalanced (~81% approved, ~19% removed).
 
-Model evaluation and selection used **Nested 5-Fold Cross Validation** 
-with `StratifiedKFold`. An `imblearn` pipeline integrates TF-IDF 
-vectorization, class imbalance handling (SMOTE, RandomUnderSampler, 
-Class Weights), and three classifiers (XGBoost, Random Forest, Logistic 
-Regression) compared in a single GridSearchCV.
+Model selection and evaluation use **nested 5-fold cross-validation** with `StratifiedKFold`. An `imblearn` pipeline combines TF-IDF vectorization, class imbalance handling (`RandomUnderSampler` or class weights) and three classifiers (XGBoost, Random Forest, Logistic Regression), compared in a single `GridSearchCV`. SMOTE was tested during development and then excluded.
 
-**Estimated Performance:**
-- **Macro F1-Score:** `0.6568 (+/- 0.0033)`
+**Estimated performance (nested CV):**
+- Macro F1-score: `0.6568 (+/- 0.0033)`
 
-**Selected Model:** Random Forest + Class Weights
+**Selected model:** Random Forest with class weights.
 
 ### Features (11 total: TF-IDF text + 10 numerical)
-- `text_length`: character count of post body
-- `word_count`: word count of post body
+- `text_length`: character count of the post body
+- `word_count`: word count of the post body
 - `avg_word_length`: average word length
-- `link_count`: number of URLs in text
+- `link_count`: number of URLs in the text
 - `caps_ratio`: ratio of all-caps words to total length
 - `repeated_punct`: sequences of repeated `!` or `?`
-- `hour_of_day`: UTC hour of post submission
+- `hour_of_day`: UTC hour of submission
 - `username_num_count`: digits in the author's username
 - `username_length`: length of the author's username
 - `username_underscore`: underscores in the author's username
 
-> Upvotes and downvotes were intentionally excluded due to temporal 
-> leakage. those signals are not available at moderation time.
+The username features exist because many bot accounts share the same naming pattern. They are used as a signal for the moderator and not as an automated decision.
+
+> Upvotes and downvotes were intentionally excluded due to temporal leakage: those signals are not available at moderation time.
 
 ### Fine-Tuning
-The system uses feedback collected during moderation to retrain and update the model. 
-When the moderator approves or removes a post, a `MOD_DECISION` payload is triggered, 
-saving all the post's data in 2 tables: `posts` and `mod_actions`.
+The system uses the moderator's feedback to update the model. When the moderator approves or removes a post, a `MOD_DECISION` payload is sent to the server, which stores the post data in two SQLite tables: `posts` and `mod_actions`.
 
-Retraining runs in the background when `MIN_DECISIONS` (configurable in the `.env` file) is reached.
-The new trained model is saved as a timestamped checkpoint in `/server/checkpoints/`. 
-The server's background thread detects the file and reloads the weights dynamically.
+Every time `MIN_DECISIONS` new decisions have been collected (25 by default, configurable in the `.env` file), the Random Forest is updated in the background. The newly trained model is saved as a timestamped checkpoint in `server/checkpoints/`; a background thread detects the file and reloads the weights without restarting the server.
 
 > [!IMPORTANT]
-> Reddit opens mod queue posts in a side panel (keeping the `/mod/queue` URL) 
-> only when the browser window is wide enough. If the window is too narrow, Reddit 
-> navigates to the full post page (`/comments/...`) instead, and the extension 
-> will not display the risk badge. Make sure the browser window is **fully maximized** when using the extension
+> Reddit opens mod queue posts in a side panel (keeping the `/mod/queue` URL) only when the browser window is wide enough. If the window is too narrow, Reddit navigates to the full post page (`/comments/...`) and the extension does not display the risk badge. Make sure the browser window is **fully maximized** when using the extension.
 
 ## Current Status
 - [x] EDA
 - [x] Feature engineering and model comparison
 - [x] Nested CV evaluation and model export
 - [x] FastAPI server
-- [x] Chrome Extension
-- [x] Content hashing & Caching
-- [x] SQLite DB & Fine-tuning
+- [x] Chrome extension
+- [x] Content hashing and caching
+- [x] SQLite database and fine-tuning
 
------
+## Privacy
+The training data contains Reddit usernames and post texts, so **no dataset, database or checkpoint is included in this repository**. The notebook is shared with cleared outputs for the same reason.
 
 ## Setup
 
-### Model Download
-Due to GitHub's file size limitations, the trained model (`model.pkl`) is not included in this repository. 
+### Model
+The trained model (`model.pkl`) is not included in this repository because of GitHub's file size limits and because it embeds a vocabulary derived from post texts.
 
-1. Download the model [here](https://drive.google.com/file/d/13eNqFR_lCwhNn7XJ96nvQnxkDcrB1_U7/view?usp=drive_link)
-2. Place the downloaded `model.pkl` file inside the `server/` directory.
-
-*(Note for developers: At the moment, it's not possible to generate the current model.pkl (the one linked above) if you choose to run the Jupyter Notebook).*
+> **Known limitation:** the published `model.pkl` was produced by an earlier version of the notebook, so running the notebook does not regenerate exactly the same file.
 
 ### Configure the environment
 ```bash
@@ -112,12 +89,12 @@ cp .env.example .env
 ```
 
 ### Start the local server
-Create and activate a virtual environment, install dependencies, then start the server:
+Create and activate a virtual environment, install the dependencies, then start the server:
 
 ```bash
 cd server
 
-# create virtual environment (first time only)
+# create the virtual environment (first time only)
 python -m venv .venv
 
 # activate it
@@ -135,7 +112,7 @@ python -m uvicorn main:app --reload --host 127.0.0.1 --port 8000
 
 ### Load the extension in Chrome
 1. Open `chrome://extensions`
-2. Enable _Developer mode_
-3. Click _Load unpacked_ and select the `extension/` folder
+2. Enable *Developer mode*
+3. Click *Load unpacked* and select the `extension/` folder
 
-The extension will activate automatically when you navigate to `reddit.com/mod/queue`.
+The extension activates automatically when you navigate to `reddit.com/mod/queue`.

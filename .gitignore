@@ -1,3 +1,10 @@
 *.csv
 *.parquet
 *.pkl
+*.db
+*.sqlite
+*.sqlite3
+.env
+checkpoints/
+.venv/
+__pycache__/
